@@ -51,6 +51,7 @@ function categoryName(category) {
 
 async function loadResources() {
   const grid = $("resourceGrid");
+  if (!grid) return;
 
   if (!supabaseClient) {
     grid.innerHTML = `
@@ -86,6 +87,8 @@ async function loadResources() {
 
 function renderResources() {
   const grid = $("resourceGrid");
+  if (!grid) return;
+
   const search = ($("searchInput")?.value || "").toLowerCase();
 
   const filtered = resources.filter((item) => {
@@ -164,6 +167,7 @@ async function openResource(item) {
 
   if (error || !data?.signedUrl) {
     alert("تعذر فتح الملف.");
+    console.error(error);
     return;
   }
 
@@ -201,6 +205,9 @@ function setupCategories() {
 
 function setupModals() {
   $("adminOpen")?.addEventListener("click", () => {
+    if ($("loginForm")) $("loginForm").hidden = true;
+    if ($("adminPanel")) $("adminPanel").hidden = false;
+
     $("adminModal").classList.add("show");
   });
 
@@ -221,63 +228,11 @@ function setupModals() {
   });
 }
 
-async function checkAdmin() {
-  if (!supabaseClient) return;
-
-  const { data } = await supabaseClient.auth.getSession();
-
-  if (data?.session) {
-    $("loginForm").hidden = true;
-    $("adminPanel").hidden = false;
-  }
-}
-
-async function loginAdmin(event) {
-  event.preventDefault();
-
-  if (!supabaseClient) {
-    showMessage("يجب إعداد Supabase أولاً.", true);
-    return;
-  }
-
-  const email = $("adminEmail").value.trim();
-  const password = $("adminPassword").value;
-
-  const { error } = await supabaseClient.auth.signInWithPassword({
-    email,
-    password
-  });
-
-  if (error) {
-    showMessage("فشل تسجيل الدخول: " + error.message, true);
-    return;
-  }
-
-  const { data: userData } = await supabaseClient.auth.getUser();
-
-  const { data: admin } = await supabaseClient
-    .from("admins")
-    .select("user_id")
-    .eq("user_id", userData.user.id)
-    .maybeSingle();
-
-  if (!admin) {
-    await supabaseClient.auth.signOut();
-    showMessage("هذا الحساب ليس لديه صلاحية المسؤول.", true);
-    return;
-  }
-
-  $("loginForm").hidden = true;
-  $("adminPanel").hidden = false;
-
-  showMessage("تم تسجيل الدخول بنجاح.");
-}
-
 async function uploadResource(event) {
   event.preventDefault();
 
   if (!supabaseClient) {
-    showMessage("يجب ربط قاعدة البيانات أولاً.", true);
+    showMessage("قاعدة البيانات غير مربوطة.", true);
     return;
   }
 
@@ -286,6 +241,11 @@ async function uploadResource(event) {
   const category = $("docCategory").value;
   const description = $("docDescription").value.trim();
   const file = $("docFile").files[0];
+
+  if (!title) {
+    showMessage("اكتب اسم الملف أولاً.", true);
+    return;
+  }
 
   if (!file) {
     showMessage("اختر ملفاً أولاً.", true);
@@ -302,10 +262,8 @@ async function uploadResource(event) {
     return;
   }
 
-  const allowedTypes = ["stl", "pdf"];
-
-  if (!allowedTypes.includes(extension)) {
-    showMessage("المسموح حالياً ملفات STL وPDF فقط.", true);
+  if (file.size > 50 * 1024 * 1024) {
+    showMessage("حجم الملف يجب ألا يتجاوز 50 ميغابايت.", true);
     return;
   }
 
@@ -313,9 +271,11 @@ async function uploadResource(event) {
   button.disabled = true;
   showMessage("جاري رفع الملف...");
 
+  let filePath = null;
+
   try {
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const filePath = `${Date.now()}-${safeName}`;
+    filePath = `${Date.now()}-${safeName}`;
 
     const { error: uploadError } = await supabaseClient
       .storage
@@ -334,48 +294,45 @@ async function uploadResource(event) {
         file_path: filePath
       });
 
-    if (insertError) {
-      await supabaseClient.storage
-        .from("library-files")
-        .remove([filePath]);
-
-      throw insertError;
-    }
+    if (insertError) throw insertError;
 
     $("uploadForm").reset();
-    showMessage("تم رفع الملف بنجاح.");
+    showMessage("تم رفع الملف وإضافته إلى المكتبة بنجاح.");
+
     await loadResources();
 
   } catch (error) {
     console.error(error);
-    showMessage("حدث خطأ أثناء الرفع: " + error.message, true);
+
+    if (filePath) {
+      await supabaseClient.storage
+        .from("library-files")
+        .remove([filePath]);
+    }
+
+    showMessage("تعذر رفع الملف: " + error.message, true);
+
   } finally {
     button.disabled = false;
   }
-}
-
-async function logoutAdmin() {
-  if (!supabaseClient) return;
-
-  await supabaseClient.auth.signOut();
-
-  $("loginForm").hidden = false;
-  $("adminPanel").hidden = true;
-
-  showMessage("تم تسجيل الخروج.");
 }
 
 document.addEventListener("DOMContentLoaded", () => {
   setupCategories();
   setupModals();
 
+  // إظهار نموذج رفع الملفات دون تسجيل دخول
+  if ($("loginForm")) $("loginForm").hidden = true;
+  if ($("adminPanel")) $("adminPanel").hidden = false;
+
+  $("adminOpen")?.addEventListener("click", () => {
+    const button = $("adminOpen");
+    if (button) button.textContent = "إضافة ملف";
+  });
+
   $("searchInput")?.addEventListener("input", renderResources);
 
-  $("adminLoginForm")?.addEventListener("submit", loginAdmin);
   $("uploadForm")?.addEventListener("submit", uploadResource);
-  $("signOut")?.addEventListener("click", logoutAdmin);
 
-  checkAdmin();
   loadResources();
 });
-        
