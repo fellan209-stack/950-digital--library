@@ -1,4 +1,4 @@
 window.LIBRARY_CONFIG = {
-  supabaseUrl: "YOUR_SUPABASE_PROJECT_URL",
-  supabaseAnonKey: "YOUR_SUPABASE_ANON_KEY"
+  supabaseUrl: "ضع_رابط_مشروعك_هنا",
+  supabaseAnonKey: "ضع_المفتاح_العام_هنا"
 };
