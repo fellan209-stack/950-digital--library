@@ -47,12 +47,10 @@ function setupInterface() {
     $("viewerClose").addEventListener("click", closeViewer);
   }
 
-  // التحكم بقائمة النقاط الثلاث
   if ($("resourceGrid")) {
     $("resourceGrid").addEventListener("click", handleResourceActions);
   }
 
-  // إغلاق القائمة عند الضغط خارجها
   document.addEventListener("click", (event) => {
     if (!event.target.closest(".resource-menu")) {
       document.querySelectorAll(".resource-dropdown").forEach((menu) => {
@@ -62,17 +60,44 @@ function setupInterface() {
   });
 }
 
+// إغلاق عارض المجسم
 function closeViewer() {
   if ($("viewerModal")) {
     $("viewerModal").style.display = "none";
   }
 }
 
+// استخراج امتداد الملف
+function getFileExtension(file) {
+  const fileName = (file.name || "").trim().toLowerCase();
+  const match = fileName.match(/\.(stl|pdf)$/i);
+
+  if (match) return match[1].toLowerCase();
+
+  const mime = (file.type || "").toLowerCase();
+
+  if (
+    mime === "model/stl" ||
+    mime === "application/sla" ||
+    mime === "application/vnd.ms-pki.stl"
+  ) {
+    return "stl";
+  }
+
+  if (mime === "application/pdf") {
+    return "pdf";
+  }
+
+  return "";
+}
+
 // تحميل الملفات
 async function loadResources() {
   const grid = $("resourceGrid");
 
-  if (grid) grid.innerHTML = "<p>جاري تحميل الملفات...</p>";
+  if (grid) {
+    grid.innerHTML = "<p>جاري تحميل الملفات...</p>";
+  }
 
   const { data, error } = await supabaseClient
     .from(TABLE)
@@ -81,12 +106,14 @@ async function loadResources() {
 
   if (error) {
     console.error(error);
+
     if (grid) {
       grid.innerHTML =
         "<p>تعذر تحميل الملفات: " +
         escapeHTML(error.message) +
         "</p>";
     }
+
     return;
   }
 
@@ -122,20 +149,26 @@ function renderResources() {
 
     return `
       <div class="resource-card">
+
         <h3>${escapeHTML(item.title || "بدون عنوان")}</h3>
 
         <p>المؤلف: ${escapeHTML(item.author || "غير محدد")}</p>
+
         <p>التصنيف: ${escapeHTML(item.category || "عام")}</p>
+
         <p>${escapeHTML(item.description || "")}</p>
 
         <div class="resource-actions">
+
           <button type="button"
             data-action="open"
             data-id="${id}">
             عرض الملف
           </button>
 
-          <div class="resource-menu" style="position:relative;display:inline-block;">
+          <div class="resource-menu"
+            style="position:relative;display:inline-block;">
+
             <button type="button"
               data-action="toggle-menu"
               data-id="${id}"
@@ -162,16 +195,32 @@ function renderResources() {
               <button type="button"
                 data-action="download"
                 data-id="${id}"
-                style="display:block;width:100%;padding:10px;border:0;background:white;text-align:right;">
+                style="
+                  display:block;
+                  width:100%;
+                  padding:10px;
+                  border:0;
+                  background:white;
+                  text-align:right;
+                ">
                 تنزيل الملف
               </button>
 
               <button type="button"
                 data-action="delete"
                 data-id="${id}"
-                style="display:block;width:100%;padding:10px;border:0;background:white;color:#dc3545;text-align:right;">
+                style="
+                  display:block;
+                  width:100%;
+                  padding:10px;
+                  border:0;
+                  background:white;
+                  color:#dc3545;
+                  text-align:right;
+                ">
                 حذف الملف
               </button>
+
             </div>
           </div>
         </div>
@@ -180,7 +229,7 @@ function renderResources() {
   }).join("");
 }
 
-// التعامل مع أزرار الملفات
+// التحكم بأزرار الملفات
 function handleResourceActions(event) {
   const button = event.target.closest("button[data-action]");
   if (!button) return;
@@ -194,7 +243,9 @@ function handleResourceActions(event) {
     );
 
     document.querySelectorAll(".resource-dropdown").forEach((menu) => {
-      if (menu !== dropdown) menu.style.display = "none";
+      if (menu !== dropdown) {
+        menu.style.display = "none";
+      }
     });
 
     dropdown.style.display =
@@ -204,9 +255,17 @@ function handleResourceActions(event) {
     return;
   }
 
-  if (action === "open") openResource(id);
-  if (action === "download") downloadResource(id);
-  if (action === "delete") deleteResource(id);
+  if (action === "open") {
+    openResource(id);
+  }
+
+  if (action === "download") {
+    downloadResource(id);
+  }
+
+  if (action === "delete") {
+    deleteResource(id);
+  }
 }
 
 // إضافة ملف جديد
@@ -226,10 +285,16 @@ async function uploadResource(event) {
     return;
   }
 
-  const extension = file.name.split(".").pop().toLowerCase();
+  // التعرف على نوع الملف
+  const extension = getFileExtension(file);
 
   if (!["stl", "pdf"].includes(extension)) {
-    showMessage("يسمح فقط بملفات STL و PDF.", true);
+    showMessage(
+      "الملف غير معروف. اختر ملفاً بامتداد .STL أو .PDF",
+      true
+    );
+    console.log("File name:", file.name);
+    console.log("File type:", file.type);
     return;
   }
 
@@ -245,6 +310,7 @@ async function uploadResource(event) {
 
   try {
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+
     const filePath = `${Date.now()}_${safeName}`;
 
     const { error: uploadError } = await supabaseClient
@@ -252,7 +318,10 @@ async function uploadResource(event) {
       .from(BUCKET)
       .upload(filePath, file, {
         cacheControl: "3600",
-        upsert: false
+        upsert: false,
+        contentType: extension === "stl"
+          ? "model/stl"
+          : "application/pdf"
       });
 
     if (uploadError) throw uploadError;
@@ -268,18 +337,25 @@ async function uploadResource(event) {
       }]);
 
     if (insertError) {
-      await supabaseClient.storage.from(BUCKET).remove([filePath]);
+      await supabaseClient
+        .storage
+        .from(BUCKET)
+        .remove([filePath]);
+
       throw insertError;
     }
 
     showMessage("تم رفع الملف وإضافته إلى المكتبة بنجاح.", false);
 
     $("uploadForm").reset();
+
     await loadResources();
 
   } catch (error) {
     console.error(error);
+
     showMessage("فشل الرفع: " + error.message, true);
+
   } finally {
     if (submitButton) {
       submitButton.disabled = false;
@@ -288,7 +364,7 @@ async function uploadResource(event) {
   }
 }
 
-// عرض STL داخل المكتبة وفتح PDF بشكل طبيعي
+// عرض STL داخل المكتبة وفتح PDF
 async function openResource(id) {
   const item = resources.find(
     (resource) => String(resource.id) === String(id)
@@ -305,7 +381,10 @@ async function openResource(id) {
     return;
   }
 
-  const extension = item.file_path.split(".").pop().toLowerCase();
+  const extension = item.file_path
+    .split(".")
+    .pop()
+    .toLowerCase();
 
   if (extension === "stl") {
     const modal = $("viewerModal");
@@ -318,7 +397,6 @@ async function openResource(id) {
 
     modal.style.display = "flex";
 
-    // انتظار ظهور النافذة قبل تشغيل العارض
     requestAnimationFrame(() => {
       if (typeof window.showSTL === "function") {
         window.showSTL(data.publicUrl, "stlCanvas");
@@ -359,13 +437,15 @@ async function downloadResource(id) {
     const blobUrl = URL.createObjectURL(blob);
 
     const link = document.createElement("a");
+
     link.href = blobUrl;
     link.download = item.file_path.split("/").pop() || item.title;
+
     document.body.appendChild(link);
     link.click();
     link.remove();
 
-    URL.revokeObjectURL(blobUrl);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
 
   } catch (error) {
     console.error(error);
@@ -373,7 +453,7 @@ async function downloadResource(id) {
   }
 }
 
-// حذف الملف من قاعدة البيانات والمخزن
+// حذف الملف
 async function deleteResource(id) {
   const item = resources.find(
     (resource) => String(resource.id) === String(id)
@@ -403,6 +483,7 @@ async function deleteResource(id) {
     if (databaseError) throw databaseError;
 
     alert("تم حذف الملف بنجاح.");
+
     await loadResources();
 
   } catch (error) {
@@ -435,7 +516,7 @@ function escapeHTML(value) {
   })[char]);
 }
 
-// إتاحة الوظائف عند الحاجة
+// إتاحة الوظائف
 window.openResource = openResource;
 window.downloadResource = downloadResource;
 window.deleteResource = deleteResource;
