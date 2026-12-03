@@ -1,160 +1,59 @@
 
 import * as THREE from "https://esm.sh/three@0.160.0";
-import { OrbitControls } from "https://esm.sh/three@0.160.0/examples/jsm/controls/OrbitControls.js";
 import { STLLoader } from "https://esm.sh/three@0.160.0/examples/jsm/loaders/STLLoader.js";
+import { OrbitControls } from "https://esm.sh/three@0.160.0/examples/jsm/controls/OrbitControls.js";
 
-let scene, camera, renderer, controls;
+/* ==========================================
+   950 ENGINEERING LIBRARY
+   FULL STL VIEWER + 3D CARD PREVIEWS
+========================================== */
+
+const loader = new STLLoader();
+
+let viewer = null;
 let currentModel = null;
-let animationId = null;
-let viewerRoot = null;
-let viewerArea = null;
-let dimensionBox = null;
-let measurementMode = false;
-let firstPoint = null;
-let firstMarker = null;
-let measurementObjects = [];
-let measurementLabels = [];
+let currentGeometry = null;
+let measureMode = false;
+let measurePoints = [];
+let measureObjects = [];
+let dimensionGroup = null;
 let raycaster = new THREE.Raycaster();
-let resizeObserver = null;
-let resizeHandler = null;
-let canvasClickHandler = null;
+let pointer = new THREE.Vector2();
 
-// ===============================
-// INITIALIZE VIEWER
-// ===============================
+/* ==========================================
+   FULL VIEWER INITIALIZATION
+========================================== */
 
-function initializeViewer(container) {
-  if (!container) return;
+function initializeViewer(containerId) {
+  const container = document.getElementById(containerId);
 
-  if (animationId) cancelAnimationFrame(animationId);
-  if (resizeHandler) {
-    window.removeEventListener("resize", resizeHandler);
-  }
-  if (resizeObserver) {
-    resizeObserver.disconnect();
+  if (!container) {
+    console.error("STL container not found:", containerId);
+    return null;
   }
 
-  if (renderer) {
-    renderer.dispose();
+  if (viewer) {
+    disposeViewer();
   }
-
-  currentModel = null;
-  dimensionBox = null;
-  measurementObjects = [];
-  measurementLabels = [];
-  firstPoint = null;
-  firstMarker = null;
-  measurementMode = false;
 
   container.innerHTML = "";
 
-  container.style.position = "relative";
-  container.style.width = "100%";
-  container.style.minHeight = "420px";
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xf0f5f2);
 
-  viewerRoot = document.createElement("div");
-  viewerRoot.style.cssText = `
-    position:relative;
-    width:100%;
-    min-height:420px;
-    background:#f0f5f2;
-    border-radius:12px;
-    overflow:hidden;
-  `;
+  const width = container.clientWidth || 800;
+  const height = container.clientHeight || 400;
 
-  viewerRoot.innerHTML = `
-    <div id="stlToolbar" style="
-      display:flex;
-      flex-wrap:wrap;
-      gap:7px;
-      padding:10px;
-      background:#ffffff;
-      border-bottom:1px solid #dce8df;
-      position:relative;
-      z-index:5;
-    ">
-      <button id="stlMeasureBtn" style="
-        background:#168052;color:white;border:0;
-        padding:9px 13px;border-radius:7px;
-        font-weight:bold;cursor:pointer;
-      ">📏 قياس</button>
-
-      <button id="stlClearBtn" style="
-        background:#e8f1eb;color:#16633e;border:0;
-        padding:9px 13px;border-radius:7px;cursor:pointer;
-      ">مسح القياسات</button>
-
-      <button id="stlDimensionsBtn" style="
-        background:#e8f1eb;color:#16633e;border:0;
-        padding:9px 13px;border-radius:7px;cursor:pointer;
-      ">الأبعاد</button>
-
-      <button id="stlResetBtn" style="
-        background:#e8f1eb;color:#16633e;border:0;
-        padding:9px 13px;border-radius:7px;cursor:pointer;
-      ">إعادة العرض</button>
-
-      <button id="stlFullscreenBtn" style="
-        background:#16633e;color:white;border:0;
-        padding:9px 13px;border-radius:7px;cursor:pointer;
-      ">⛶ ملء الشاشة</button>
-    </div>
-
-    <div id="stlDimensions" style="
-      position:absolute;
-      top:65px;
-      left:10px;
-      z-index:4;
-      background:rgba(255,255,255,.95);
-      border:1px solid #cbdccf;
-      border-radius:9px;
-      padding:10px 13px;
-      color:#145c38;
-      font-size:13px;
-      line-height:2;
-      box-shadow:0 2px 8px #0001;
-    ">
-      <b>أبعاد المجسم</b>
-      <div id="stlDimX">X: -- mm</div>
-      <div id="stlDimY">Y: -- mm</div>
-      <div id="stlDimZ">Z: -- mm</div>
-    </div>
-
-    <div id="stlViewerArea" style="
-      width:100%;
-      height:420px;
-      position:relative;
-      overflow:hidden;
-    "></div>
-
-    <div id="stlMeasureInfo" style="
-      padding:10px;
-      background:white;
-      color:#16633e;
-      font-size:13px;
-      text-align:center;
-    ">
-      جاهز لعرض المجسم
-    </div>
-  `;
-
-  container.appendChild(viewerRoot);
-
-  viewerArea = viewerRoot.querySelector("#stlViewerArea");
-
-  scene = new THREE.Scene();
-  scene.background = new THREE.Color("#f0f5f2");
-
-  camera = new THREE.PerspectiveCamera(
+  const camera = new THREE.PerspectiveCamera(
     45,
-    viewerArea.clientWidth / viewerArea.clientHeight,
+    width / height,
     0.1,
     100000
   );
 
-  camera.position.set(100, 100, 150);
+  camera.position.set(120, 100, 140);
 
-  renderer = new THREE.WebGLRenderer({
+  const renderer = new THREE.WebGLRenderer({
     antialias: true,
     alpha: false
   });
@@ -163,385 +62,154 @@ function initializeViewer(container) {
     Math.min(window.devicePixelRatio || 1, 2)
   );
 
-  renderer.setSize(
-    viewerArea.clientWidth,
-    viewerArea.clientHeight
+  renderer.setSize(width, height);
+  container.appendChild(renderer.domElement);
+
+  const controls = new OrbitControls(
+    camera,
+    renderer.domElement
   );
 
-  renderer.domElement.style.display = "block";
-  renderer.domElement.style.width = "100%";
-  renderer.domElement.style.height = "100%";
-
-  viewerArea.appendChild(renderer.domElement);
-
-  controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
-  controls.dampingFactor = 0.06;
-  controls.enableZoom = true;
-  controls.enablePan = true;
+  controls.dampingFactor = 0.07;
 
-  scene.add(
-    new THREE.AmbientLight(0xffffff, 1.5)
-  );
+  scene.add(new THREE.AmbientLight(0xffffff, 1.5));
 
-  const light = new THREE.DirectionalLight(0xffffff, 2);
-  light.position.set(100, 150, 100);
-  scene.add(light);
+  const light1 = new THREE.DirectionalLight(0xffffff, 2.5);
+  light1.position.set(100, 150, 100);
+  scene.add(light1);
+
+  const light2 = new THREE.DirectionalLight(0xffffff, 1.1);
+  light2.position.set(-100, -50, -100);
+  scene.add(light2);
 
   const grid = new THREE.GridHelper(
-    200, 20, 0x16794b, 0xcbd8cf
+    200,
+    20,
+    0x9bb7a5,
+    0xd5e2d9
   );
+
   scene.add(grid);
 
-  // Animation
-  function animate() {
-    animationId = requestAnimationFrame(animate);
+  viewer = {
+    container,
+    scene,
+    camera,
+    renderer,
+    controls,
+    grid,
+    animationId: null,
+    resizeObserver: null
+  };
+
+  const animate = () => {
+    if (!viewer || viewer.renderer !== renderer) return;
+
+    viewer.animationId = requestAnimationFrame(animate);
 
     controls.update();
     renderer.render(scene, camera);
-
-    updateMeasurementLabels();
-  }
+  };
 
   animate();
 
-  // Resize
-  resizeHandler = resizeViewer;
-  window.addEventListener("resize", resizeHandler);
+  viewer.resizeObserver = new ResizeObserver(() => {
+    resizeViewer();
+  });
 
-  if (typeof ResizeObserver !== "undefined") {
-    resizeObserver = new ResizeObserver(resizeViewer);
-    resizeObserver.observe(viewerArea);
-  }
+  viewer.resizeObserver.observe(container);
 
-  // Toolbar buttons
-  viewerRoot.querySelector("#stlMeasureBtn")
-    .addEventListener("click", toggleMeasurement);
-
-  viewerRoot.querySelector("#stlClearBtn")
-    .addEventListener("click", clearMeasurements);
-
-  viewerRoot.querySelector("#stlDimensionsBtn")
-    .addEventListener("click", toggleDimensions);
-
-  viewerRoot.querySelector("#stlResetBtn")
-    .addEventListener("click", window.resetSTLView);
-
-  viewerRoot.querySelector("#stlFullscreenBtn")
-    .addEventListener("click", toggleFullscreen);
-
-  canvasClickHandler = handleMeasurementClick;
   renderer.domElement.addEventListener(
-    "click", canvasClickHandler
+    "click",
+    handleMeasurementClick
   );
+
+  return viewer;
 }
 
-// ===============================
-// RESIZE
-// ===============================
+/* ==========================================
+   DISPOSE VIEWER
+========================================== */
+
+function disposeViewer() {
+  if (!viewer) return;
+
+  cancelAnimationFrame(viewer.animationId);
+
+  if (viewer.resizeObserver) {
+    viewer.resizeObserver.disconnect();
+  }
+
+  viewer.controls.dispose();
+
+  if (currentModel) {
+    viewer.scene.remove(currentModel);
+
+    currentModel.geometry.dispose();
+    currentModel.material.dispose();
+
+    currentModel = null;
+    currentGeometry = null;
+  }
+
+  clearMeasurements();
+
+  if (dimensionGroup) {
+    viewer.scene.remove(dimensionGroup);
+    dimensionGroup = null;
+  }
+
+  viewer.renderer.dispose();
+
+  if (viewer.renderer.domElement.parentElement) {
+    viewer.renderer.domElement.remove();
+  }
+
+  viewer = null;
+}
+
+/* ==========================================
+   RESIZE VIEWER
+========================================== */
 
 function resizeViewer() {
-  if (!renderer || !camera || !viewerArea) return;
+  if (!viewer) return;
 
-  const width = viewerArea.clientWidth;
-  const height = viewerArea.clientHeight;
+  const width = viewer.container.clientWidth;
+  const height = viewer.container.clientHeight;
 
   if (!width || !height) return;
 
-  camera.aspect = width / height;
-  camera.updateProjectionMatrix();
+  viewer.camera.aspect = width / height;
+  viewer.camera.updateProjectionMatrix();
 
-  renderer.setSize(width, height);
+  viewer.renderer.setSize(width, height);
 }
 
-// ===============================
-// FULL SCREEN
-// ===============================
+/* ==========================================
+   LOAD STL FILE
+========================================== */
 
-async function toggleFullscreen() {
-  try {
-    if (!document.fullscreenElement) {
-      await viewerRoot.requestFullscreen();
-    } else {
-      await document.exitFullscreen();
-    }
+function showSTL(url, containerId = "stlCanvas") {
+  const instance = initializeViewer(containerId);
 
-    setTimeout(() => {
-      if (viewerArea) {
-        viewerArea.style.height =
-          document.fullscreenElement ? "calc(100vh - 125px)" : "420px";
-      }
-      resizeViewer();
-    }, 100);
-
-  } catch (error) {
-    console.error("Fullscreen error:", error);
-  }
-}
-
-// ===============================
-// AUTOMATIC DIMENSIONS
-// ===============================
-
-function updateDimensions(geometry) {
-  geometry.computeBoundingBox();
-
-  const size = new THREE.Vector3();
-  geometry.boundingBox.getSize(size);
-
-  viewerRoot.querySelector("#stlDimX").textContent =
-    `X: ${size.x.toFixed(2)} mm`;
-
-  viewerRoot.querySelector("#stlDimY").textContent =
-    `Y: ${size.y.toFixed(2)} mm`;
-
-  viewerRoot.querySelector("#stlDimZ").textContent =
-    `Z: ${size.z.toFixed(2)} mm`;
-
-  // Bounding box around the model
-  const box = new THREE.Box3().setFromObject(currentModel);
-
-  dimensionBox = new THREE.Box3Helper(
-    box,
-    0x168052
-  );
-
-  scene.add(dimensionBox);
-}
-
-function toggleDimensions() {
-  if (!dimensionBox) return;
-
-  dimensionBox.visible = !dimensionBox.visible;
-
-  viewerRoot.querySelector("#stlDimensions").style.display =
-    dimensionBox.visible ? "block" : "none";
-}
-
-// ===============================
-// MEASUREMENT TOOL
-// ===============================
-
-function toggleMeasurement() {
-  if (!currentModel) {
-    alert("حمّل مجسم STL أولاً");
-    return;
-  }
-
-  measurementMode = !measurementMode;
-  controls.enabled = !measurementMode;
-
-  const button = viewerRoot.querySelector("#stlMeasureBtn");
-  const info = viewerRoot.querySelector("#stlMeasureInfo");
-
-  button.style.background = measurementMode
-    ? "#d97706"
-    : "#168052";
-
-  button.textContent = measurementMode
-    ? "إلغاء القياس"
-    : "📏 قياس";
-
-  info.textContent = measurementMode
-    ? "اختر النقطة الأولى ثم النقطة الثانية على سطح المجسم"
-    : "تم إيقاف أداة القياس";
-
-  firstPoint = null;
-
-  if (firstMarker) {
-    scene.remove(firstMarker);
-    firstMarker.geometry.dispose();
-    firstMarker.material.dispose();
-    firstMarker = null;
-  }
-}
-
-function handleMeasurementClick(event) {
-  if (!measurementMode || !currentModel) return;
-
-  const rect = renderer.domElement.getBoundingClientRect();
-
-  const mouse = new THREE.Vector2(
-    ((event.clientX - rect.left) / rect.width) * 2 - 1,
-    -((event.clientY - rect.top) / rect.height) * 2 + 1
-  );
-
-  raycaster.setFromCamera(mouse, camera);
-
-  const hits = raycaster.intersectObject(currentModel, false);
-
-  if (!hits.length) return;
-
-  const point = hits[0].point.clone();
-
-  if (!firstPoint) {
-    firstPoint = point;
-
-    firstMarker = createMarker(point, 0xff9900);
-
-    viewerRoot.querySelector("#stlMeasureInfo").textContent =
-      "تم تحديد النقطة الأولى، اختر النقطة الثانية";
-
-    return;
-  }
-
-  const secondMarker = createMarker(point, 0x168052);
-
-  const distance = firstPoint.distanceTo(point);
-
-  const points = [
-    firstPoint.clone(),
-    point.clone()
-  ];
-
-  const lineGeometry = new THREE.BufferGeometry()
-    .setFromPoints(points);
-
-  const lineMaterial = new THREE.LineBasicMaterial({
-    color: 0xff7700,
-    linewidth: 2
-  });
-
-  const line = new THREE.Line(
-    lineGeometry,
-    lineMaterial
-  );
-
-  scene.add(line);
-
-  const middle = firstPoint.clone().add(point).multiplyScalar(0.5);
-
-  const label = document.createElement("div");
-  label.textContent = `${distance.toFixed(2)} mm`;
-
-  label.style.cssText = `
-    position:absolute;
-    z-index:10;
-    background:#16633e;
-    color:white;
-    padding:5px 9px;
-    border-radius:6px;
-    font-size:12px;
-    font-weight:bold;
-    pointer-events:none;
-    white-space:nowrap;
-  `;
-
-  viewerArea.appendChild(label);
-
-  measurementLabels.push({
-    element: label,
-    position: middle
-  });
-
-  measurementObjects.push(
-    line, secondMarker
-  );
-
-  viewerRoot.querySelector("#stlMeasureInfo").textContent =
-    `المسافة بين النقطتين: ${distance.toFixed(2)} mm`;
-
-  scene.remove(firstMarker);
-  firstMarker.geometry.dispose();
-  firstMarker.material.dispose();
-
-  firstMarker = null;
-  firstPoint = null;
-}
-
-function createMarker(position, color) {
-  const geometry = new THREE.SphereGeometry(0.8, 16, 16);
-
-  const material = new THREE.MeshBasicMaterial({
-    color: color,
-    depthTest: false
-  });
-
-  const marker = new THREE.Mesh(geometry, material);
-
-  marker.position.copy(position);
-  marker.renderOrder = 10;
-
-  scene.add(marker);
-
-  return marker;
-}
-
-// Keep measurement labels above their 3D positions
-function updateMeasurementLabels() {
-  if (!camera || !viewerArea) return;
-
-  measurementLabels.forEach(item => {
-    const projected = item.position.clone().project(camera);
-
-    const x = (projected.x * 0.5 + 0.5) *
-      viewerArea.clientWidth;
-
-    const y = (-projected.y * 0.5 + 0.5) *
-      viewerArea.clientHeight;
-
-    item.element.style.left = `${x}px`;
-    item.element.style.top = `${y}px`;
-    item.element.style.display =
-      projected.z > 1 ? "none" : "block";
-  });
-}
-
-function clearMeasurements() {
-  if (!scene) return;
-
-  if (firstMarker) {
-    scene.remove(firstMarker);
-    firstMarker.geometry.dispose();
-    firstMarker.material.dispose();
-    firstMarker = null;
-  }
-
-  firstPoint = null;
-
-  measurementObjects.forEach(object => {
-    scene.remove(object);
-
-    if (object.geometry) object.geometry.dispose();
-    if (object.material) object.material.dispose();
-  });
-
-  measurementObjects = [];
-
-  measurementLabels.forEach(item => {
-    item.element.remove();
-  });
-
-  measurementLabels = [];
-
-  if (measurementMode) {
-    viewerRoot.querySelector("#stlMeasureInfo").textContent =
-      "تم مسح القياسات، اختر نقطتين جديدتين";
-  } else {
-    viewerRoot.querySelector("#stlMeasureInfo").textContent =
-      "تم مسح جميع القياسات";
-  }
-}
-
-// ===============================
-// LOAD STL
-// ===============================
-
-window.showSTL = function(fileUrl, containerId = "stlCanvas") {
-  const container = document.getElementById(containerId);
-
-  if (!container) return;
-
-  initializeViewer(container);
-
-  const loader = new STLLoader();
+  if (!instance) return;
 
   loader.load(
-    fileUrl,
+    url,
 
-    function(geometry) {
+    (geometry) => {
+      if (!viewer || viewer !== instance) {
+        geometry.dispose();
+        return;
+      }
+
+      currentGeometry = geometry;
+
       geometry.computeVertexNormals();
       geometry.computeBoundingBox();
+      geometry.computeBoundingSphere();
 
       const material = new THREE.MeshStandardMaterial({
         color: 0x168052,
@@ -549,75 +217,603 @@ window.showSTL = function(fileUrl, containerId = "stlCanvas") {
         roughness: 0.45
       });
 
-      currentModel = new THREE.Mesh(
-        geometry,
-        material
-      );
+      const mesh = new THREE.Mesh(geometry, material);
 
       const center = new THREE.Vector3();
 
       geometry.boundingBox.getCenter(center);
+      mesh.position.sub(center);
 
-      currentModel.position.sub(center);
+      currentModel = mesh;
+      viewer.scene.add(mesh);
 
-      scene.add(currentModel);
-
-      updateDimensions(geometry);
-
-      const size = new THREE.Vector3();
-      geometry.boundingBox.getSize(size);
-
-      const maxDimension = Math.max(
-        size.x, size.y, size.z
-      );
-
-      const distance = maxDimension * 2.5;
-
-      camera.position.set(
-        distance,
-        distance,
-        distance
-      );
-
-      controls.target.set(0, 0, 0);
-      controls.update();
-
-      viewerRoot.querySelector("#stlMeasureInfo").textContent =
-        "تم تحميل المجسم بنجاح";
+      fitCameraToModel();
+      updateDimensions();
     },
 
     undefined,
 
-    function(error) {
+    (error) => {
       console.error("STL loading error:", error);
 
-      viewerRoot.querySelector("#stlMeasureInfo").textContent =
-        "تعذر تحميل نموذج STL";
+      const container = document.getElementById(containerId);
+
+      if (container) {
+        container.innerHTML = `
+          <div style="
+            display:grid;
+            place-items:center;
+            height:100%;
+            color:#b33;
+            font-family:Arial;
+          ">
+            Failed to load STL file
+          </div>
+        `;
+      }
     }
   );
-};
+}
 
-// ===============================
-// RESET VIEW
-// ===============================
+/* ==========================================
+   CAMERA FIT
+========================================== */
 
-window.resetSTLView = function() {
-  if (!camera || !controls || !currentModel) return;
+function fitCameraToModel() {
+  if (!viewer || !currentGeometry) return;
 
-  const box = new THREE.Box3().setFromObject(currentModel);
+  const box = currentGeometry.boundingBox;
+
   const size = new THREE.Vector3();
   box.getSize(size);
 
-  const distance = Math.max(
-    size.x, size.y, size.z
-  ) * 2.5;
+  const maxDimension = Math.max(
+    size.x,
+    size.y,
+    size.z,
+    1
+  );
 
-  camera.position.set(
+  const distance = maxDimension * 2.5;
+
+  viewer.camera.position.set(
     distance,
-    distance,
+    distance * 0.8,
     distance
   );
 
-  controls.target.set(0, 0, 0);
-  controls.update();
-};
+  viewer.controls.target.set(0, 0, 0);
+
+  viewer.camera.near = Math.max(maxDimension / 1000, 0.01);
+  viewer.camera.far = maxDimension * 100;
+  viewer.camera.updateProjectionMatrix();
+
+  viewer.controls.update();
+
+  if (viewer.grid) {
+    viewer.grid.scale.setScalar(
+      Math.max(maxDimension / 200, 0.01)
+    );
+  }
+}
+
+/* ==========================================
+   XYZ DIMENSIONS
+   STL units assumed to be millimeters
+========================================== */
+
+function updateDimensions() {
+  if (!currentGeometry) return;
+
+  const box = currentGeometry.boundingBox;
+
+  const size = new THREE.Vector3();
+  box.getSize(size);
+
+  const dimensions = {
+    x: size.x,
+    y: size.y,
+    z: size.z
+  };
+
+  const output = document.getElementById("stlDimensions");
+
+  if (output) {
+    output.innerHTML = `
+      <div style="
+        display:flex;
+        flex-wrap:wrap;
+        gap:12px;
+        margin:12px 0;
+        font-size:13px;
+      ">
+        <span style="color:#d9534f">
+          X: ${dimensions.x.toFixed(2)} mm
+        </span>
+
+        <span style="color:#198754">
+          Y: ${dimensions.y.toFixed(2)} mm
+        </span>
+
+        <span style="color:#0d6efd">
+          Z: ${dimensions.z.toFixed(2)} mm
+        </span>
+      </div>
+    `;
+  }
+
+  drawBoundingBox(size);
+}
+
+/* ==========================================
+   BOUNDING BOX
+========================================== */
+
+function drawBoundingBox(size) {
+  if (!viewer) return;
+
+  if (dimensionGroup) {
+    viewer.scene.remove(dimensionGroup);
+    dimensionGroup = null;
+  }
+
+  dimensionGroup = new THREE.Group();
+
+  const boxGeometry = new THREE.BoxGeometry(
+    size.x,
+    size.y,
+    size.z
+  );
+
+  const edges = new THREE.EdgesGeometry(boxGeometry);
+
+  const lines = new THREE.LineSegments(
+    edges,
+    new THREE.LineBasicMaterial({
+      color: 0x789b85,
+      transparent: true,
+      opacity: 0.6
+    })
+  );
+
+  dimensionGroup.add(lines);
+  viewer.scene.add(dimensionGroup);
+
+  boxGeometry.dispose();
+  edges.dispose();
+}
+
+/* ==========================================
+   RULER MEASUREMENT
+========================================== */
+
+function toggleMeasurement() {
+  measureMode = !measureMode;
+
+  measurePoints = [];
+
+  const button = document.getElementById("stlMeasureBtn");
+
+  if (button) {
+    button.textContent = measureMode
+      ? "إلغاء المسطرة"
+      : "أداة المسطرة";
+  }
+
+  updateMeasureInfo(
+    measureMode
+      ? "اختر النقطة الأولى على المجسم"
+      : "تم إيقاف أداة القياس"
+  );
+}
+
+function handleMeasurementClick(event) {
+  if (!measureMode || !viewer || !currentModel) return;
+
+  const rect = viewer.renderer.domElement.getBoundingClientRect();
+
+  pointer.x = (
+    (event.clientX - rect.left) / rect.width
+  ) * 2 - 1;
+
+  pointer.y = -(
+    (event.clientY - rect.top) / rect.height
+  ) * 2 + 1;
+
+  raycaster.setFromCamera(pointer, viewer.camera);
+
+  const intersections = raycaster.intersectObject(
+    currentModel,
+    false
+  );
+
+  if (!intersections.length) return;
+
+  const point = intersections[0].point.clone();
+
+  measurePoints.push(point);
+
+  drawMeasurementPoint(point);
+
+  if (measurePoints.length === 1) {
+    updateMeasureInfo("اختر النقطة الثانية");
+  }
+
+  if (measurePoints.length === 2) {
+    calculateDistance();
+    measurePoints = [];
+  }
+}
+
+function drawMeasurementPoint(point) {
+  const geometry = new THREE.SphereGeometry(0.8, 16, 16);
+
+  const material = new THREE.MeshBasicMaterial({
+    color: 0xe53935
+  });
+
+  const marker = new THREE.Mesh(geometry, material);
+
+  marker.position.copy(point);
+
+  viewer.scene.add(marker);
+  measureObjects.push(marker);
+}
+
+function calculateDistance() {
+  const pointA = measurePoints[0];
+  const pointB = measurePoints[1];
+
+  const distance = pointA.distanceTo(pointB);
+
+  const lineGeometry = new THREE.BufferGeometry().setFromPoints([
+    pointA,
+    pointB
+  ]);
+
+  const line = new THREE.Line(
+    lineGeometry,
+    new THREE.LineBasicMaterial({
+      color: 0xe53935,
+      linewidth: 2
+    })
+  );
+
+  viewer.scene.add(line);
+  measureObjects.push(line);
+
+  updateMeasureInfo(
+    `المسافة بين النقطتين: ${distance.toFixed(3)} mm`
+  );
+}
+
+function updateMeasureInfo(message) {
+  const output = document.getElementById("stlMeasureInfo");
+
+  if (output) {
+    output.textContent = message;
+  }
+}
+
+/* ==========================================
+   CLEAR MEASUREMENTS
+========================================== */
+
+function clearMeasurements() {
+  if (!viewer) {
+    measureObjects = [];
+    measurePoints = [];
+    return;
+  }
+
+  measureObjects.forEach((object) => {
+    viewer.scene.remove(object);
+
+    if (object.geometry) object.geometry.dispose();
+
+    if (object.material) object.material.dispose();
+  });
+
+  measureObjects = [];
+  measurePoints = [];
+
+  updateMeasureInfo("لا توجد قياسات حالياً");
+}
+
+/* ==========================================
+   RESET VIEW
+========================================== */
+
+function resetSTLView() {
+  if (!viewer || !currentModel) return;
+
+  clearMeasurements();
+
+  measureMode = false;
+
+  const button = document.getElementById("stlMeasureBtn");
+
+  if (button) {
+    button.textContent = "أداة المسطرة";
+  }
+
+  fitCameraToModel();
+}
+
+/* ==========================================
+   FULLSCREEN
+========================================== */
+
+async function toggleFullscreen() {
+  if (!viewer) return;
+
+  const target =
+    document.getElementById("stlViewerArea") ||
+    viewer.container;
+
+  try {
+    if (!document.fullscreenElement) {
+      await target.requestFullscreen();
+    } else {
+      await document.exitFullscreen();
+    }
+  } catch (error) {
+    console.error("Fullscreen error:", error);
+  }
+
+  setTimeout(resizeViewer, 150);
+}
+
+document.addEventListener("fullscreenchange", resizeViewer);
+
+/* ==========================================
+   BUTTON CONNECTIONS
+========================================== */
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("stlMeasureBtn")
+    ?.addEventListener("click", toggleMeasurement);
+
+  document.getElementById("stlClearBtn")
+    ?.addEventListener("click", clearMeasurements);
+
+  document.getElementById("stlResetBtn")
+    ?.addEventListener("click", resetSTLView);
+
+  document.getElementById("stlFullscreenBtn")
+    ?.addEventListener("click", toggleFullscreen);
+
+  document.getElementById("stlDimensionsBtn")
+    ?.addEventListener("click", updateDimensions);
+});
+
+/* ==========================================
+   3D PREVIEWS INSIDE LIBRARY CARDS
+========================================== */
+
+const cardPreviewInstances = new Map();
+
+function disposeCardPreview(card) {
+  const instance = cardPreviewInstances.get(card);
+
+  if (!instance) return;
+
+  cancelAnimationFrame(instance.animationId);
+
+  instance.controls.dispose();
+
+  instance.renderer.dispose();
+
+  instance.geometry.dispose();
+
+  instance.material.dispose();
+
+  instance.renderer.domElement.remove();
+
+  cardPreviewInstances.delete(card);
+}
+
+function renderSTLPreviews() {
+  const cards = document.querySelectorAll("[data-stl-preview]");
+
+  cards.forEach((card) => {
+    if (cardPreviewInstances.has(card)) return;
+
+    const url = card.dataset.url;
+
+    if (!url) return;
+
+    const cardLoader = new STLLoader();
+
+    cardLoader.load(
+      url,
+
+      (geometry) => {
+        if (!card.isConnected) {
+          geometry.dispose();
+          return;
+        }
+
+        if (cardPreviewInstances.has(card)) {
+          geometry.dispose();
+          return;
+        }
+
+        const width = card.clientWidth;
+        const height = card.clientHeight;
+
+        if (!width || !height) {
+          geometry.dispose();
+          return;
+        }
+
+        const scene = new THREE.Scene();
+
+        scene.background = new THREE.Color(0xeaf3ed);
+
+        const camera = new THREE.PerspectiveCamera(
+          38,
+          width / height,
+          0.1,
+          100000
+        );
+
+        const renderer = new THREE.WebGLRenderer({
+          antialias: true,
+          alpha: false
+        });
+
+        renderer.setPixelRatio(
+          Math.min(window.devicePixelRatio || 1, 1.5)
+        );
+
+        renderer.setSize(width, height);
+
+        renderer.domElement.className = "stl-card-canvas";
+
+        card.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(
+          camera,
+          renderer.domElement
+        );
+
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.08;
+        controls.enablePan = false;
+        controls.enableZoom = false;
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 1.5;
+
+        geometry.computeVertexNormals();
+        geometry.computeBoundingBox();
+        geometry.computeBoundingSphere();
+
+        const material = new THREE.MeshStandardMaterial({
+          color: 0x168052,
+          metalness: 0.3,
+          roughness: 0.4
+        });
+
+        const model = new THREE.Mesh(geometry, material);
+
+        const center = new THREE.Vector3();
+
+        geometry.boundingBox.getCenter(center);
+
+        model.position.sub(center);
+
+        scene.add(model);
+
+        scene.add(
+          new THREE.AmbientLight(0xffffff, 1.8)
+        );
+
+        const light = new THREE.DirectionalLight(
+          0xffffff,
+          2.5
+        );
+
+        light.position.set(100, 150, 100);
+
+        scene.add(light);
+
+        const size = new THREE.Vector3();
+
+        geometry.boundingBox.getSize(size);
+
+        const maxSize = Math.max(
+          size.x,
+          size.y,
+          size.z,
+          1
+        );
+
+        camera.position.set(
+          maxSize * 1.8,
+          maxSize * 1.5,
+          maxSize * 2
+        );
+
+        controls.target.set(0, 0, 0);
+        controls.update();
+
+        const loading = card.querySelector(".preview-loading");
+
+        if (loading) loading.remove();
+
+        const instance = {
+          renderer,
+          controls,
+          geometry,
+          material,
+          animationId: null
+        };
+
+        cardPreviewInstances.set(card, instance);
+
+        function animatePreview() {
+          if (!card.isConnected) {
+            disposeCardPreview(card);
+            return;
+          }
+
+          instance.animationId = requestAnimationFrame(
+            animatePreview
+          );
+
+          controls.update();
+
+          renderer.render(scene, camera);
+        }
+
+        animatePreview();
+
+      },
+
+      undefined,
+
+      (error) => {
+        console.error("Card STL preview error:", error);
+
+        const loading = card.querySelector(".preview-loading");
+
+        if (loading) {
+          loading.innerHTML = `
+            <span>3D</span>
+            <small>تعذرت معاينة المجسم</small>
+          `;
+        }
+      }
+    );
+  });
+}
+
+/* ==========================================
+   CLEANUP OLD CARD PREVIEWS
+========================================== */
+
+function cleanupCardPreviews() {
+  cardPreviewInstances.forEach((instance, card) => {
+    if (!card.isConnected) {
+      disposeCardPreview(card);
+    }
+  });
+}
+
+/* ==========================================
+   EXPORT FUNCTIONS
+========================================== */
+
+window.showSTL = showSTL;
+window.resetSTLView = resetSTLView;
+window.resizeViewer = resizeViewer;
+
+window.toggleSTLMeasurement = toggleMeasurement;
+window.clearSTLMeasurements = clearMeasurements;
+window.toggleSTLFullscreen = toggleFullscreen;
+
+window.renderSTLPreviews = renderSTLPreviews;
+window.cleanupSTLPreviews = cleanupCardPreviews;
+
+window.dispatchEvent(new Event("stl-viewer-ready"));
