@@ -6,178 +6,76 @@
   <meta name="theme-color" content="#16794b">
   <meta name="description" content="950 Engineering Library - Mechanical Engineering Digital Library">
   <title>950 Engineering Library</title>
-
   <link rel="stylesheet" href="styles.css">
-
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
-
 <body>
-
 <header class="main-header">
   <div class="container header-content">
     <a href="#" class="brand">
       <span class="brand-logo">950</span>
-      <span class="brand-name">
-        <strong>950 Engineering Library</strong>
-        <small>Mechanical Engineering Department</small>
-      </span>
+      <span class="brand-name"><strong>950 Engineering Library</strong><small>Mechanical Engineering Department</small></span>
     </a>
-
-    <button id="adminOpen" class="admin-button">
-      دخول المسؤول
-    </button>
+    <button id="adminOpen" class="admin-button">دخول المسؤول</button>
   </div>
 </header>
 
 <main>
-
   <section class="hero">
     <div class="container hero-content">
       <span class="hero-label">University of Wasit</span>
       <h1>المكتبة الهندسية الرقمية 950</h1>
-      <p>
-        منصة رقمية متخصصة في الهندسة الميكانيكية،
-        تجمع الكتب والبحوث والنماذج ثلاثية الأبعاد.
-      </p>
-
-      <a href="#library" class="primary-button">
-        استكشف المكتبة
-      </a>
+      <p>منصة رقمية متخصصة في الهندسة الميكانيكية، تجمع الكتب والبحوث والنماذج ثلاثية الأبعاد.</p>
+      <a href="#library" class="primary-button">استكشف المكتبة</a>
     </div>
   </section>
 
   <section id="library" class="library-section">
     <div class="container">
-
       <div class="section-heading">
-        <div>
-          <span class="section-label">DIGITAL LIBRARY</span>
-          <h2>محتويات المكتبة</h2>
-          <p>ابحث عن الكتب والبحوث والنماذج الهندسية</p>
-        </div>
+        <div><span class="section-label">DIGITAL LIBRARY</span><h2>محتويات المكتبة</h2><p>ابحث عن الكتب والبحوث والنماذج الهندسية</p></div>
       </div>
-
-      <div class="search-area">
-        <input
-          type="search"
-          id="searchInput"
-          placeholder="ابحث باسم الملف أو المؤلف..."
-        >
-      </div>
-
+      <div class="search-area"><input type="search" id="searchInput" placeholder="ابحث باسم الملف أو المؤلف..."></div>
       <div class="category-filters" id="categories">
-        <button class="filter-button active" data-category="all">
-          الكل
-        </button>
-
-        <button class="filter-button" data-category="stl">
-          نماذج ثلاثية الأبعاد STL
-        </button>
-
-        <button class="filter-button" data-category="books">
-          الكتب
-        </button>
-
-        <button class="filter-button" data-category="research">
-          البحوث
-        </button>
-
-        <button class="filter-button" data-category="design">
-          التصميم الميكانيكي
-        </button>
-
-        <button class="filter-button" data-category="manufacturing">
-          التصنيع
-        </button>
+        <button class="filter-button active" data-category="all">الكل</button>
+        <button class="filter-button" data-category="stl">نماذج ثلاثية الأبعاد STL</button>
+        <button class="filter-button" data-category="books">الكتب</button>
+        <button class="filter-button" data-category="research">البحوث</button>
+        <button class="filter-button" data-category="design">التصميم الميكانيكي</button>
+        <button class="filter-button" data-category="manufacturing">التصنيع</button>
       </div>
-
-      <div class="library-info">
-        <h3>المكتبة الهندسية</h3>
-        <p>اختر أي ملف لعرض تفاصيله أو تنزيله.</p>
-      </div>
-
-      <div id="resourceGrid" class="resource-grid">
-        <div class="loading-message">
-          جاري تحميل محتويات المكتبة...
-        </div>
-      </div>
-
+      <div class="library-info"><h3>المكتبة الهندسية</h3><p>اختر أي ملف لعرض تفاصيله أو تنزيله.</p></div>
+      <div id="resourceGrid" class="resource-grid"><div class="loading-message">جاري تحميل محتويات المكتبة...</div></div>
     </div>
   </section>
 
   <section id="about" class="about-section">
-    <div class="container">
-      <h2>عن المكتبة</h2>
-      <p>
-        950 Engineering Library هي مكتبة رقمية تابعة لقسم الهندسة الميكانيكية،
-        تهدف إلى تنظيم وإتاحة المصادر العلمية والملفات الهندسية
-        والنماذج ثلاثية الأبعاد للطلبة والباحثين.
-      </p>
-    </div>
+    <div class="container"><h2>عن المكتبة</h2><p>950 Engineering Library هي مكتبة رقمية تابعة لقسم الهندسة الميكانيكية، تهدف إلى تنظيم وإتاحة المصادر العلمية والملفات الهندسية والنماذج ثلاثية الأبعاد للطلبة والباحثين.</p></div>
   </section>
-
 </main>
 
 <footer class="main-footer">
-  <div class="container">
-    <strong>950 Engineering Library</strong>
-    <p>University of Wasit - Faculty of Engineering</p>
-    <small>Mechanical Engineering Department</small>
-  </div>
+  <div class="container"><strong>950 Engineering Library</strong><p>University of Wasit - Faculty of Engineering</p><small>Mechanical Engineering Department</small></div>
 </footer>
 
-
-<!-- Admin Login Modal -->
 <div id="adminModal" class="modal">
   <div class="modal-content">
-
-    <button id="adminClose" class="modal-close">×</button>
-
+    <button id="adminClose" class="modal-close" type="button">×</button>
     <div id="loginForm">
       <h2>دخول المسؤول</h2>
-
       <form id="adminLoginForm">
-        <input
-          type="email"
-          id="adminEmail"
-          placeholder="البريد الإلكتروني"
-          required
-        >
-
-        <input
-          type="password"
-          id="adminPassword"
-          placeholder="كلمة المرور"
-          required
-        >
-
-        <button type="submit" class="primary-button">
-          تسجيل الدخول
-        </button>
+        <input type="email" id="adminEmail" placeholder="البريد الإلكتروني" required>
+        <input type="password" id="adminPassword" placeholder="كلمة المرور" required>
+        <button type="submit" class="primary-button">تسجيل الدخول</button>
       </form>
     </div>
-
     <div id="adminPanel" hidden>
       <h2>لوحة الإدارة</h2>
-
       <form id="uploadForm">
-
-        <input
-          type="text"
-          id="docTitle"
-          placeholder="عنوان الملف"
-          required
-        >
-
-        <input
-          type="text"
-          id="docAuthor"
-          placeholder="اسم المؤلف"
-        >
-
+        <input type="text" id="docTitle" placeholder="عنوان الملف" required>
+        <input type="text" id="docAuthor" placeholder="اسم المؤلف">
         <select id="docCategory" required>
           <option value="">اختر التصنيف</option>
           <option value="stl">نموذج ثلاثي الأبعاد STL</option>
@@ -186,71 +84,47 @@
           <option value="design">تصميم ميكانيكي</option>
           <option value="manufacturing">تصنيع</option>
         </select>
-
-        <textarea
-          id="docDescription"
-          placeholder="وصف الملف"
-        ></textarea>
-
+        <textarea id="docDescription" placeholder="وصف الملف"></textarea>
         <label for="docFile">اختر الملف</label>
-        <input
-          type="file"
-          id="docFile"
-          accept=".stl,.pdf"
-          required
-        >
-
-        <button type="submit" class="primary-button">
-          رفع الملف إلى المكتبة
-        </button>
-
+        <input type="file" id="docFile" accept=".stl,.pdf" required>
+        <button type="submit" class="primary-button">رفع الملف إلى المكتبة</button>
       </form>
-
-      <button id="signOut" class="secondary-button">
-        تسجيل الخروج
-      </button>
+      <button id="signOut" class="secondary-button" type="button">تسجيل الخروج</button>
     </div>
-
     <p id="formMessage"></p>
-
   </div>
 </div>
 
-
-<!-- STL / PDF Viewer Modal -->
+<!-- نافذة عرض STL -->
 <div id="viewerModal" class="modal">
   <div class="modal-content viewer-content">
-
-    <button id="viewerClose" class="modal-close">×</button>
-
+    <button id="viewerClose" class="modal-close" type="button">×</button>
     <h2 id="viewerTitle">عرض الملف</h2>
 
-    <div id="stlCanvas" class="stl-canvas"></div>
+    <div id="stlViewerArea" class="stl-viewer-area">
+      <div id="stlCanvas" class="stl-canvas"></div>
 
-    <a
-      id="viewerDownload"
-      class="primary-button"
-      href="#"
-      download
-    >
-      تنزيل الملف
-    </a>
+      <div class="viewer-toolbar" aria-label="أدوات عرض المجسم">
+        <button id="stlMeasureBtn" class="viewer-tool" type="button">📏 المسطرة</button>
+        <button id="stlAxesBtn" class="viewer-tool active" type="button">محاور XYZ</button>
+        <button id="stlDimensionsBtn" class="viewer-tool" type="button">الأبعاد</button>
+        <button id="stlResetBtn" class="viewer-tool" type="button">إعادة ضبط</button>
+        <button id="stlClearBtn" class="viewer-tool" type="button">مسح القياسات</button>
+        <button id="stlFullscreenBtn" class="viewer-tool fullscreen-tool" type="button">⛶ ملء الشاشة</button>
+      </div>
 
+      <div id="stlDimensions" class="stl-dimensions" aria-live="polite"></div>
+      <div id="stlMeasureInfo" class="stl-measure-info" aria-live="polite">فعّل المسطرة ثم اختر نقطتين على سطح المجسم.</div>
+      <div class="viewer-help">اسحب لتدوير المجسم، واستخدم إصبعين أو عجلة الفأرة للتقريب والتبعيد.</div>
+    </div>
+
+    <a id="viewerDownload" class="primary-button viewer-download" href="#" download>تنزيل الملف</a>
   </div>
 </div>
 
-
-<!-- Libraries -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
-<!-- Project configuration -->
 <script src="config.js"></script>
-
-<!-- 3D STL Viewer -->
 <script type="module" src="stl-viewer.js"></script>
-
-<!-- Main application -->
 <script src="app.js" defer></script>
-
 </body>
 </html>
