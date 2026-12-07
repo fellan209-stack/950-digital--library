@@ -70,12 +70,19 @@ function getFileExtension(file) {
 
   const mime = (file.type || "").toLowerCase();
 
-  if (
-    ["model/stl", "application/sla",
-     "application/vnd.ms-pki.stl"].includes(mime)
-  ) return "stl";
+  if ([
+    "model/stl",
+    "application/sla",
+    "application/vnd.ms-pki.stl"
+  ].includes(mime)) return "stl";
 
-  if (mime === "application/pdf") return "pdf";
+  if ([
+    "application/pdf",
+    "application/x-pdf",
+    "application/acrobat",
+    "applications/vnd.pdf",
+    "text/pdf"
+  ].includes(mime)) return "pdf";
 
   return "";
 }
@@ -237,7 +244,6 @@ function renderResources() {
     `;
   }).join("");
 
-  // Initialize actual 3D previews
   initializeCardPreviews();
 }
 
@@ -299,6 +305,7 @@ function handleResourceActions(event) {
   if (action === "delete") deleteResource(id);
 }
 
+// Upload function: normalizes files selected from Google Drive
 async function uploadResource(event) {
   event.preventDefault();
 
@@ -315,12 +322,7 @@ async function uploadResource(event) {
     return;
   }
 
-  const extension = getFileExtension(file);
-
-  if (!["stl", "pdf"].includes(extension)) {
-    showMessage("اختر ملف STL أو PDF فقط.", true);
-    return;
-  }
+  let extension = getFileExtension(file);
 
   if (file.size > 50 * 1024 * 1024) {
     showMessage("حجم الملف أكبر من 50 MB.", true);
@@ -331,17 +333,48 @@ async function uploadResource(event) {
   submitButton.textContent = "جاري الرفع...";
 
   try {
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    // Read file bytes from the selected source
+    const fileBuffer = await file.arrayBuffer();
+
+    // If MIME type and extension are missing, check PDF signature
+    if (!extension) {
+      const header = new TextDecoder().decode(
+        new Uint8Array(fileBuffer.slice(0, 5))
+      );
+
+      if (header.startsWith("%PDF-")) {
+        extension = "pdf";
+      }
+    }
+
+    if (!["stl", "pdf"].includes(extension)) {
+      throw new Error("الملف ليس PDF أو STL صالحاً.");
+    }
+
+    // Normalize the file as a fresh Blob
+    const contentType = extension === "stl"
+      ? "model/stl"
+      : "application/pdf";
+
+    const uploadBlob = new Blob([fileBuffer], {
+      type: contentType
+    });
+
+    const originalName = file.name || `upload.${extension}`;
+    let safeName = originalName.replace(/[^a-zA-Z0-9._-]/g, "_");
+
+    if (!safeName.toLowerCase().endsWith("." + extension)) {
+      safeName += "." + extension;
+    }
+
     const filePath = `${Date.now()}_${safeName}`;
 
     const { error: uploadError } = await supabaseClient
       .storage.from(BUCKET)
-      .upload(filePath, file, {
+      .upload(filePath, uploadBlob, {
         cacheControl: "3600",
         upsert: false,
-        contentType: extension === "stl"
-          ? "model/stl"
-          : "application/pdf"
+        contentType: contentType
       });
 
     if (uploadError) throw uploadError;
@@ -367,8 +400,8 @@ async function uploadResource(event) {
     await loadResources();
 
   } catch (error) {
-    console.error(error);
-    showMessage("فشل الرفع: " + error.message, true);
+    console.error("Upload error:", error);
+    showMessage("فشل الرفع: " + (error.message || "خطأ غير معروف"), true);
 
   } finally {
     submitButton.disabled = false;
