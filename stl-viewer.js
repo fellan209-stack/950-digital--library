@@ -1,3 +1,4 @@
+
 import * as THREE from "https://esm.sh/three@0.160.0";
 import { STLLoader } from "https://esm.sh/three@0.160.0/examples/jsm/loaders/STLLoader.js";
 import { OrbitControls } from "https://esm.sh/three@0.160.0/examples/jsm/controls/OrbitControls.js";
@@ -246,7 +247,7 @@ function showSTL(url, containerId = "stlCanvas") {
       geometry.computeBoundingSphere();
 
       const material = new THREE.MeshStandardMaterial({
-        color: 0x168052,
+        color: 0x1769AA,
         metalness: 0.25,
         roughness: 0.45
       });
@@ -775,7 +776,7 @@ function renderSTLPreviews() {
         geometry.computeBoundingSphere();
 
         const material = new THREE.MeshStandardMaterial({
-          color: 0x168052,
+          color: 0x1769AA,
           metalness: 0.3,
           roughness: 0.4
         });
