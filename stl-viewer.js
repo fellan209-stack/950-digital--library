@@ -5,7 +5,7 @@ import { OrbitControls } from "https://esm.sh/three@0.160.0/examples/jsm/control
 
 /* ==========================================
    950 ENGINEERING LIBRARY
-   FULL STL VIEWER + 3D CARD PREVIEWS
+   FULL STL VIEWER + DIMENSION ANNOTATIONS
 ========================================== */
 
 const loader = new STLLoader();
@@ -45,10 +45,7 @@ function initializeViewer(containerId) {
   const height = Math.max(container.clientHeight, 1);
 
   const camera = new THREE.PerspectiveCamera(
-    45,
-    width / height,
-    0.01,
-    1000000
+    45, width / height, 0.01, 1000000
   );
 
   camera.position.set(120, 100, 140);
@@ -66,8 +63,7 @@ function initializeViewer(containerId) {
   container.appendChild(renderer.domElement);
 
   const controls = new OrbitControls(
-    camera,
-    renderer.domElement
+    camera, renderer.domElement
   );
 
   controls.enableDamping = true;
@@ -84,10 +80,7 @@ function initializeViewer(containerId) {
   scene.add(light2);
 
   const grid = new THREE.GridHelper(
-    200,
-    20,
-    0x9bb7a5,
-    0xd5e2d9
+    200, 20, 0x9bb7a5, 0xd5e2d9
   );
 
   scene.add(grid);
@@ -113,7 +106,6 @@ function initializeViewer(containerId) {
     if (viewer !== thisViewer) return;
 
     thisViewer.animationId = requestAnimationFrame(animate);
-
     thisViewer.controls.update();
 
     thisViewer.renderer.render(
@@ -153,6 +145,22 @@ function disposeMaterial(material) {
   }
 }
 
+function disposeObjectGroup(group) {
+  if (!group) return;
+
+  group.traverse(object => {
+    if (object.geometry) object.geometry.dispose();
+
+    if (object.material) {
+      disposeMaterial(object.material);
+
+      if (object.material.map) {
+        object.material.map.dispose();
+      }
+    }
+  });
+}
+
 function disposeViewer() {
   if (!viewer) return;
 
@@ -179,12 +187,7 @@ function disposeViewer() {
 
   if (dimensionGroup) {
     viewer.scene.remove(dimensionGroup);
-
-    dimensionGroup.traverse(object => {
-      if (object.geometry) object.geometry.dispose();
-      if (object.material) disposeMaterial(object.material);
-    });
-
+    disposeObjectGroup(dimensionGroup);
     dimensionGroup = null;
   }
 
@@ -252,10 +255,7 @@ function showSTL(url, containerId = "stlCanvas") {
         roughness: 0.45
       });
 
-      currentModel = new THREE.Mesh(
-        geometry,
-        material
-      );
+      currentModel = new THREE.Mesh(geometry, material);
 
       const center = new THREE.Vector3();
 
@@ -305,10 +305,7 @@ function fitCameraToModel() {
   currentGeometry.boundingBox.getSize(size);
 
   const maxDimension = Math.max(
-    size.x,
-    size.y,
-    size.z,
-    1
+    size.x, size.y, size.z, 1
   );
 
   const distance = maxDimension * 2.5;
@@ -322,14 +319,12 @@ function fitCameraToModel() {
   viewer.controls.target.set(0, 0, 0);
 
   viewer.camera.near = Math.max(
-    maxDimension / 10000,
-    0.001
+    maxDimension / 10000, 0.001
   );
 
   viewer.camera.far = maxDimension * 100;
 
   viewer.camera.updateProjectionMatrix();
-
   viewer.controls.update();
 
   if (viewer.grid) {
@@ -346,6 +341,290 @@ function fitCameraToModel() {
 }
 
 /* ==========================================
+   DIMENSION TEXT SPRITE
+========================================== */
+
+function createDimensionLabel(text, scale) {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 512;
+  canvas.height = 128;
+
+  const ctx = canvas.getContext("2d");
+
+  ctx.clearRect(0, 0, 512, 128);
+
+  ctx.fillStyle = "rgba(255,255,255,0.94)";
+  ctx.fillRect(8, 8, 496, 112);
+
+  ctx.strokeStyle = "#1769AA";
+  ctx.lineWidth = 5;
+  ctx.strokeRect(8, 8, 496, 112);
+
+  ctx.fillStyle = "#123c60";
+  ctx.font = "bold 43px Arial";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  ctx.fillText(text, 256, 64);
+
+  const texture = new THREE.CanvasTexture(canvas);
+
+  texture.colorSpace = THREE.SRGBColorSpace;
+
+  const material = new THREE.SpriteMaterial({
+    map: texture,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false
+  });
+
+  const sprite = new THREE.Sprite(material);
+
+  sprite.scale.set(
+    scale * 0.95,
+    scale * 0.24,
+    1
+  );
+
+  sprite.renderOrder = 10;
+
+  return sprite;
+}
+
+/* ==========================================
+   DIMENSION LINE
+========================================== */
+
+function addDimensionLine(start, end, label, scale) {
+  const color = 0x1769AA;
+
+  const direction = new THREE.Vector3()
+    .subVectors(end, start)
+    .normalize();
+
+  const length = start.distanceTo(end);
+
+  const lineGeometry = new THREE.BufferGeometry()
+    .setFromPoints([start, end]);
+
+  const line = new THREE.Line(
+    lineGeometry,
+    new THREE.LineBasicMaterial({
+      color,
+      depthTest: false
+    })
+  );
+
+  line.renderOrder = 8;
+  dimensionGroup.add(line);
+
+  const arrowLength = scale * 0.035;
+  const arrowRadius = scale * 0.012;
+
+  function addArrow(position, directionVector) {
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(
+        arrowRadius,
+        arrowLength,
+        12
+      ),
+      new THREE.MeshBasicMaterial({
+        color,
+        depthTest: false
+      })
+    );
+
+    cone.position.copy(position);
+
+    cone.quaternion.setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      directionVector
+    );
+
+    cone.renderOrder = 9;
+
+    dimensionGroup.add(cone);
+  }
+
+  addArrow(start, direction);
+  addArrow(end, direction.clone().negate());
+
+  const labelPosition = new THREE.Vector3()
+    .addVectors(start, end)
+    .multiplyScalar(0.5);
+
+  const labelSprite = createDimensionLabel(
+    label,
+    scale
+  );
+
+  labelSprite.position.copy(labelPosition);
+  labelSprite.position.add(
+    new THREE.Vector3(0, scale * 0.045, 0)
+  );
+
+  dimensionGroup.add(labelSprite);
+
+  return length;
+}
+
+/* ==========================================
+   EXTENSION LINE
+========================================== */
+
+function addExtensionLine(start, end) {
+  const geometry = new THREE.BufferGeometry()
+    .setFromPoints([start, end]);
+
+  const line = new THREE.Line(
+    geometry,
+    new THREE.LineBasicMaterial({
+      color: 0x789b85,
+      depthTest: false
+    })
+  );
+
+  line.renderOrder = 7;
+
+  dimensionGroup.add(line);
+}
+
+/* ==========================================
+   DRAW DIMENSIONS ON MODEL
+========================================== */
+
+function drawModelDimensions(size) {
+  if (!viewer) return;
+
+  if (dimensionGroup) {
+    viewer.scene.remove(dimensionGroup);
+    disposeObjectGroup(dimensionGroup);
+  }
+
+  dimensionGroup = new THREE.Group();
+
+  const hx = size.x / 2;
+  const hy = size.y / 2;
+  const hz = size.z / 2;
+
+  const maxDimension = Math.max(
+    size.x, size.y, size.z, 1
+  );
+
+  const offset = maxDimension * 0.22;
+
+  // X DIMENSION
+
+  const xStart = new THREE.Vector3(
+    -hx, -hy - offset, hz
+  );
+
+  const xEnd = new THREE.Vector3(
+    hx, -hy - offset, hz
+  );
+
+  addExtensionLine(
+    new THREE.Vector3(-hx, -hy, hz),
+    xStart
+  );
+
+  addExtensionLine(
+    new THREE.Vector3(hx, -hy, hz),
+    xEnd
+  );
+
+  addDimensionLine(
+    xStart,
+    xEnd,
+    `X: ${size.x.toFixed(2)} mm`,
+    maxDimension
+  );
+
+  // Y DIMENSION
+
+  const yStart = new THREE.Vector3(
+    hx + offset, -hy, hz
+  );
+
+  const yEnd = new THREE.Vector3(
+    hx + offset, hy, hz
+  );
+
+  addExtensionLine(
+    new THREE.Vector3(hx, -hy, hz),
+    yStart
+  );
+
+  addExtensionLine(
+    new THREE.Vector3(hx, hy, hz),
+    yEnd
+  );
+
+  addDimensionLine(
+    yStart,
+    yEnd,
+    `Y: ${size.y.toFixed(2)} mm`,
+    maxDimension
+  );
+
+  // Z DIMENSION
+
+  const zStart = new THREE.Vector3(
+    hx + offset, -hy - offset, -hz
+  );
+
+  const zEnd = new THREE.Vector3(
+    hx + offset, -hy - offset, hz
+  );
+
+  addExtensionLine(
+    new THREE.Vector3(hx, -hy, -hz),
+    zStart
+  );
+
+  addExtensionLine(
+    new THREE.Vector3(hx, -hy, hz),
+    zEnd
+  );
+
+  addDimensionLine(
+    zStart,
+    zEnd,
+    `Z: ${size.z.toFixed(2)} mm`,
+    maxDimension
+  );
+
+  // APPROXIMATE OUTER DIAMETER
+
+  const averageXY = (size.x + size.y) / 2;
+
+  if (
+    averageXY > 0 &&
+    Math.abs(size.x - size.y) / averageXY <= 0.05
+  ) {
+    const diameter = Math.max(size.x, size.y);
+
+    const diameterStart = new THREE.Vector3(
+      -hx, 0, -hz - offset * 0.65
+    );
+
+    const diameterEnd = new THREE.Vector3(
+      hx, 0, -hz - offset * 0.65
+    );
+
+    addDimensionLine(
+      diameterStart,
+      diameterEnd,
+      `Outer: ${diameter.toFixed(2)} mm`,
+      maxDimension
+    );
+  }
+
+  viewer.scene.add(dimensionGroup);
+}
+
+/* ==========================================
    AUTOMATIC STL DIMENSIONS
 ========================================== */
 
@@ -355,12 +634,6 @@ function updateDimensions() {
   const size = new THREE.Vector3();
 
   currentGeometry.boundingBox.getSize(size);
-
-  const dimensions = [
-    { name: "X", value: size.x },
-    { name: "Y", value: size.y },
-    { name: "Z", value: size.z }
-  ];
 
   const output = document.getElementById("stlDimensions");
 
@@ -379,45 +652,18 @@ function updateDimensions() {
       </span>
     `;
 
-    // Detect possible cylindrical dimensions
+    const averageXY = (size.x + size.y) / 2;
 
-    const pairs = [
-      [size.x, size.y, size.z],
-      [size.x, size.z, size.y],
-      [size.y, size.z, size.x]
-    ];
-
-    let diameter = null;
-    let remaining = null;
-
-    for (const [a, b, c] of pairs) {
-      const average = (a + b) / 2;
-
-      if (
-        average > 0 &&
-        Math.abs(a - b) / average <= 0.05 &&
-        Math.abs(c - average) / average >= 0.15
-      ) {
-        diameter = average;
-        remaining = c;
-        break;
-      }
-    }
-
-    if (diameter !== null) {
+    if (
+      averageXY > 0 &&
+      Math.abs(size.x - size.y) / averageXY <= 0.05
+    ) {
       html += `
         <span class="dimension-chip dimension-x">
-          القطر المحتمل: ${diameter.toFixed(2)} mm
+          القطر الخارجي التقريبي:
+          ${Math.max(size.x, size.y).toFixed(2)} mm
         </span>
       `;
-
-      if (remaining < diameter) {
-        html += `
-          <span class="dimension-chip dimension-y">
-            السمك الكلي المحتمل: ${remaining.toFixed(2)} mm
-          </span>
-        `;
-      }
     }
 
     html += `
@@ -427,8 +673,8 @@ function updateDimensions() {
         color:#777;
         margin-top:6px;
       ">
-        الأبعاد مستخرجة من ملف STL.
-        القطر والسمك قيم تقديرية حسب شكل المجسم.
+        الأبعاد الكلية مستخرجة من ملف STL.
+        القطر الخارجي قيمة تقريبية عند تطابق العرض والطول تقريباً.
       </div>
     `;
 
@@ -436,6 +682,7 @@ function updateDimensions() {
   }
 
   drawBoundingBox(size);
+  drawModelDimensions(size);
 }
 
 /* ==========================================
@@ -445,21 +692,20 @@ function updateDimensions() {
 function drawBoundingBox(size) {
   if (!viewer) return;
 
-  if (dimensionGroup) {
-    viewer.scene.remove(dimensionGroup);
+  const boxGroup = viewer.scene.getObjectByName(
+    "stlBoundingBox"
+  );
 
-    dimensionGroup.traverse(object => {
-      if (object.geometry) object.geometry.dispose();
-      if (object.material) disposeMaterial(object.material);
-    });
+  if (boxGroup) {
+    viewer.scene.remove(boxGroup);
+    disposeObjectGroup(boxGroup);
   }
 
-  dimensionGroup = new THREE.Group();
+  const group = new THREE.Group();
+  group.name = "stlBoundingBox";
 
   const boxGeometry = new THREE.BoxGeometry(
-    size.x,
-    size.y,
-    size.z
+    size.x, size.y, size.z
   );
 
   const edges = new THREE.EdgesGeometry(boxGeometry);
@@ -473,9 +719,8 @@ function drawBoundingBox(size) {
     })
   );
 
-  dimensionGroup.add(lines);
-
-  viewer.scene.add(dimensionGroup);
+  group.add(lines);
+  viewer.scene.add(group);
 
   boxGeometry.dispose();
 }
@@ -550,20 +795,14 @@ function getModelScale() {
 
   currentGeometry.boundingBox.getSize(size);
 
-  return Math.max(
-    size.x,
-    size.y,
-    size.z,
-    1
-  );
+  return Math.max(size.x, size.y, size.z, 1);
 }
 
 function drawMeasurementPoint(point) {
   const marker = new THREE.Mesh(
     new THREE.SphereGeometry(
       Math.max(getModelScale() * 0.008, 0.25),
-      16,
-      16
+      16, 16
     ),
     new THREE.MeshBasicMaterial({
       color: 0xe53935
@@ -573,7 +812,6 @@ function drawMeasurementPoint(point) {
   marker.position.copy(point);
 
   viewer.scene.add(marker);
-
   measureObjects.push(marker);
 }
 
@@ -583,8 +821,7 @@ function calculateDistance() {
   const distance = pointA.distanceTo(pointB);
 
   const geometry = new THREE.BufferGeometry().setFromPoints([
-    pointA,
-    pointB
+    pointA, pointB
   ]);
 
   const line = new THREE.Line(
@@ -595,7 +832,6 @@ function calculateDistance() {
   );
 
   viewer.scene.add(line);
-
   measureObjects.push(line);
 
   updateMeasureInfo(
@@ -799,10 +1035,7 @@ function renderSTLPreviews() {
         scene.background = new THREE.Color(0xeaf3ed);
 
         const camera = new THREE.PerspectiveCamera(
-          38,
-          width / height,
-          0.1,
-          100000
+          38, width / height, 0.1, 100000
         );
 
         const renderer = new THREE.WebGLRenderer({
@@ -821,8 +1054,7 @@ function renderSTLPreviews() {
         card.appendChild(renderer.domElement);
 
         const controls = new OrbitControls(
-          camera,
-          renderer.domElement
+          camera, renderer.domElement
         );
 
         controls.enableDamping = true;
@@ -842,10 +1074,7 @@ function renderSTLPreviews() {
           roughness: 0.4
         });
 
-        const model = new THREE.Mesh(
-          geometry,
-          material
-        );
+        const model = new THREE.Mesh(geometry, material);
 
         const center = new THREE.Vector3();
 
@@ -860,12 +1089,10 @@ function renderSTLPreviews() {
         );
 
         const light = new THREE.DirectionalLight(
-          0xffffff,
-          2.5
+          0xffffff, 2.5
         );
 
         light.position.set(100, 150, 100);
-
         scene.add(light);
 
         const size = new THREE.Vector3();
@@ -873,10 +1100,7 @@ function renderSTLPreviews() {
         geometry.boundingBox.getSize(size);
 
         const maxSize = Math.max(
-          size.x,
-          size.y,
-          size.z,
-          1
+          size.x, size.y, size.z, 1
         );
 
         camera.position.set(
@@ -912,7 +1136,6 @@ function renderSTLPreviews() {
           );
 
           controls.update();
-
           renderer.render(scene, camera);
         }
 
