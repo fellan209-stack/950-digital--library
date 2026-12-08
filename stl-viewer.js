@@ -346,7 +346,7 @@ function fitCameraToModel() {
 }
 
 /* ==========================================
-   XYZ DIMENSIONS
+   AUTOMATIC STL DIMENSIONS
 ========================================== */
 
 function updateDimensions() {
@@ -356,22 +356,83 @@ function updateDimensions() {
 
   currentGeometry.boundingBox.getSize(size);
 
+  const dimensions = [
+    { name: "X", value: size.x },
+    { name: "Y", value: size.y },
+    { name: "Z", value: size.z }
+  ];
+
   const output = document.getElementById("stlDimensions");
 
   if (output) {
-    output.innerHTML = `
+    let html = `
       <span class="dimension-chip dimension-x">
-        X: ${size.x.toFixed(2)} mm
+        الطول (X): ${size.x.toFixed(2)} mm
       </span>
 
       <span class="dimension-chip dimension-y">
-        Y: ${size.y.toFixed(2)} mm
+        العرض (Y): ${size.y.toFixed(2)} mm
       </span>
 
       <span class="dimension-chip dimension-z">
-        Z: ${size.z.toFixed(2)} mm
+        الارتفاع (Z): ${size.z.toFixed(2)} mm
       </span>
     `;
+
+    // Detect possible cylindrical dimensions
+
+    const pairs = [
+      [size.x, size.y, size.z],
+      [size.x, size.z, size.y],
+      [size.y, size.z, size.x]
+    ];
+
+    let diameter = null;
+    let remaining = null;
+
+    for (const [a, b, c] of pairs) {
+      const average = (a + b) / 2;
+
+      if (
+        average > 0 &&
+        Math.abs(a - b) / average <= 0.05 &&
+        Math.abs(c - average) / average >= 0.15
+      ) {
+        diameter = average;
+        remaining = c;
+        break;
+      }
+    }
+
+    if (diameter !== null) {
+      html += `
+        <span class="dimension-chip dimension-x">
+          القطر المحتمل: ${diameter.toFixed(2)} mm
+        </span>
+      `;
+
+      if (remaining < diameter) {
+        html += `
+          <span class="dimension-chip dimension-y">
+            السمك الكلي المحتمل: ${remaining.toFixed(2)} mm
+          </span>
+        `;
+      }
+    }
+
+    html += `
+      <div style="
+        width:100%;
+        font-size:11px;
+        color:#777;
+        margin-top:6px;
+      ">
+        الأبعاد مستخرجة من ملف STL.
+        القطر والسمك قيم تقديرية حسب شكل المجسم.
+      </div>
+    `;
+
+    output.innerHTML = html;
   }
 
   drawBoundingBox(size);
