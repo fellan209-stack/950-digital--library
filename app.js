@@ -13,6 +13,7 @@ const $ = (id) => document.getElementById(id);
 
 let resources = [];
 let activeCategory = "all";
+let currentResource = null;
 
 document.addEventListener("DOMContentLoaded", () => {
   setupInterface();
@@ -32,8 +33,11 @@ function setupInterface() {
   });
 
   $("uploadForm")?.addEventListener("submit", uploadResource);
+
   $("searchInput")?.addEventListener("input", renderResources);
+
   $("viewerClose")?.addEventListener("click", closeViewer);
+
   $("resourceGrid")?.addEventListener("click", handleResourceActions);
 
   $("categories")?.addEventListener("click", (event) => {
@@ -49,6 +53,18 @@ function setupInterface() {
     renderResources();
   });
 
+  // تعديل معلومات القطعة
+  $("editResourceBtn")?.addEventListener("click", openEditForm);
+
+  // إلغاء التعديل
+  $("cancelEdit")?.addEventListener("click", cancelEditForm);
+
+  // حفظ التعديلات
+  $("editResourceForm")?.addEventListener(
+    "submit",
+    saveResourceChanges
+  );
+
   document.addEventListener("click", (event) => {
     if (!event.target.closest(".resource-menu")) {
       document.querySelectorAll(".resource-dropdown").forEach((menu) => {
@@ -58,9 +74,21 @@ function setupInterface() {
   });
 }
 
+// =====================================
+// CLOSE VIEWER
+// =====================================
+
 function closeViewer() {
   $("viewerModal").style.display = "none";
+
+  $("editResourceForm").style.display = "none";
+
+  currentResource = null;
 }
+
+// =====================================
+// FILE EXTENSION
+// =====================================
 
 function getFileExtension(file) {
   const name = (file.name || "").toLowerCase();
@@ -87,11 +115,19 @@ function getFileExtension(file) {
   return "";
 }
 
+// =====================================
+// PUBLIC URL
+// =====================================
+
 function getPublicUrl(path) {
   return supabaseClient.storage
     .from(BUCKET)
     .getPublicUrl(path).data?.publicUrl || "";
 }
+
+// =====================================
+// LOAD RESOURCES
+// =====================================
 
 async function loadResources() {
   const grid = $("resourceGrid");
@@ -109,17 +145,24 @@ async function loadResources() {
 
   if (error) {
     console.error(error);
+
     grid.innerHTML = `
       <p class="empty-message">
         تعذر تحميل الملفات: ${escapeHTML(error.message)}
       </p>
     `;
+
     return;
   }
 
   resources = data || [];
+
   renderResources();
 }
+
+// =====================================
+// RENDER RESOURCES
+// =====================================
 
 function renderResources() {
   const grid = $("resourceGrid");
@@ -155,6 +198,7 @@ function renderResources() {
         <p>جرّب تغيير البحث أو التصنيف.</p>
       </div>
     `;
+
     return;
   }
 
@@ -192,11 +236,13 @@ function renderResources() {
         <div class="resource-card-body">
 
           <div class="resource-card-top">
+
             <span class="file-badge ${isSTL ? "badge-stl" : "badge-pdf"}">
               ${isSTL ? "STL • 3D" : "PDF"}
             </span>
 
             <div class="resource-menu">
+
               <button type="button"
                 class="menu-trigger"
                 data-action="toggle-menu"
@@ -204,16 +250,24 @@ function renderResources() {
                 aria-label="خيارات الملف">⋮</button>
 
               <div class="resource-dropdown">
+
                 <button type="button"
                   data-action="download"
-                  data-id="${id}">تنزيل الملف</button>
+                  data-id="${id}">
+                  تنزيل الملف
+                </button>
 
                 <button type="button"
                   class="delete-action"
                   data-action="delete"
-                  data-id="${id}">حذف الملف</button>
+                  data-id="${id}">
+                  حذف الملف
+                </button>
+
               </div>
+
             </div>
+
           </div>
 
           <h3>${escapeHTML(item.title || "بدون عنوان")}</h3>
@@ -227,6 +281,7 @@ function renderResources() {
           </p>
 
           <div class="resource-card-footer">
+
             <span class="resource-category">
               ${escapeHTML(categoryName(item.category))}
             </span>
@@ -237,15 +292,21 @@ function renderResources() {
               data-id="${id}">
               ${isSTL ? "استعراض المجسم ←" : "فتح الملف ←"}
             </button>
+
           </div>
 
         </div>
+
       </article>
     `;
   }).join("");
 
   initializeCardPreviews();
 }
+
+// =====================================
+// CARD PREVIEWS
+// =====================================
 
 function initializeCardPreviews() {
   const run = () => {
@@ -261,9 +322,17 @@ function initializeCardPreviews() {
   }
 }
 
+// =====================================
+// EXTENSION FROM PATH
+// =====================================
+
 function getExtensionFromPath(path) {
   return String(path || "").split(".").pop().toLowerCase();
 }
+
+// =====================================
+// CATEGORY NAME
+// =====================================
 
 function categoryName(category) {
   const names = {
@@ -276,6 +345,10 @@ function categoryName(category) {
 
   return names[category] || category || "عام";
 }
+
+// =====================================
+// RESOURCE ACTIONS
+// =====================================
 
 function handleResourceActions(event) {
   const button = event.target.closest("button[data-action]");
@@ -305,7 +378,10 @@ function handleResourceActions(event) {
   if (action === "delete") deleteResource(id);
 }
 
-// Upload function: normalizes files selected from Google Drive
+// =====================================
+// UPLOAD RESOURCE
+// =====================================
+
 async function uploadResource(event) {
   event.preventDefault();
 
@@ -333,10 +409,8 @@ async function uploadResource(event) {
   submitButton.textContent = "جاري الرفع...";
 
   try {
-    // Read file bytes from the selected source
     const fileBuffer = await file.arrayBuffer();
 
-    // If MIME type and extension are missing, check PDF signature
     if (!extension) {
       const header = new TextDecoder().decode(
         new Uint8Array(fileBuffer.slice(0, 5))
@@ -351,7 +425,6 @@ async function uploadResource(event) {
       throw new Error("الملف ليس PDF أو STL صالحاً.");
     }
 
-    // Normalize the file as a fresh Blob
     const contentType = extension === "stl"
       ? "model/stl"
       : "application/pdf";
@@ -361,7 +434,11 @@ async function uploadResource(event) {
     });
 
     const originalName = file.name || `upload.${extension}`;
-    let safeName = originalName.replace(/[^a-zA-Z0-9._-]/g, "_");
+
+    let safeName = originalName.replace(
+      /[^a-zA-Z0-9._-]/g,
+      "_"
+    );
 
     if (!safeName.toLowerCase().endsWith("." + extension)) {
       safeName += "." + extension;
@@ -395,19 +472,28 @@ async function uploadResource(event) {
     }
 
     showMessage("تم رفع الملف بنجاح.", false);
+
     $("uploadForm").reset();
 
     await loadResources();
 
   } catch (error) {
     console.error("Upload error:", error);
-    showMessage("فشل الرفع: " + (error.message || "خطأ غير معروف"), true);
+
+    showMessage(
+      "فشل الرفع: " + (error.message || "خطأ غير معروف"),
+      true
+    );
 
   } finally {
     submitButton.disabled = false;
     submitButton.textContent = "رفع الملف إلى المكتبة";
   }
 }
+
+// =====================================
+// OPEN RESOURCE
+// =====================================
 
 async function openResource(id) {
   const item = resources.find(
@@ -417,6 +503,7 @@ async function openResource(id) {
   if (!item) return;
 
   const url = getPublicUrl(item.file_path);
+
   if (!url) {
     alert("تعذر الحصول على رابط الملف.");
     return;
@@ -425,7 +512,21 @@ async function openResource(id) {
   const extension = getExtensionFromPath(item.file_path);
 
   if (extension === "stl") {
-    $("viewerTitle").textContent = item.title || "عرض المجسم";
+
+    currentResource = item;
+
+    $("viewerTitle").textContent =
+      item.title || "عرض المجسم";
+
+    displayResourceDetails(item);
+
+    $("editResourceForm").style.display = "none";
+
+    $("viewerDownload").href = url;
+
+    $("viewerDownload").download =
+      item.file_path.split("/").pop() || item.title;
+
     $("viewerModal").style.display = "flex";
 
     requestAnimationFrame(() => {
@@ -437,9 +538,151 @@ async function openResource(id) {
     });
 
   } else if (extension === "pdf") {
+
     window.open(url, "_blank", "noopener");
+
   }
 }
+
+// =====================================
+// DISPLAY RESOURCE INFORMATION
+// =====================================
+
+function displayResourceDetails(item) {
+  $("detailTitle").textContent =
+    item.title || "غير محدد";
+
+  $("detailAuthor").textContent =
+    item.author || "غير محدد";
+
+  $("detailCategory").textContent =
+    categoryName(item.category);
+
+  $("detailDescription").textContent =
+    item.description || "لا يوجد وصف لهذه القطعة حالياً.";
+}
+
+// =====================================
+// OPEN EDIT FORM
+// =====================================
+
+function openEditForm() {
+  if (!currentResource) return;
+
+  $("editTitle").value =
+    currentResource.title || "";
+
+  $("editAuthor").value =
+    currentResource.author || "";
+
+  $("editCategory").value =
+    currentResource.category || "stl";
+
+  $("editDescription").value =
+    currentResource.description || "";
+
+  $("editMessage").textContent = "";
+
+  $("editResourceForm").style.display = "block";
+}
+
+// =====================================
+// CANCEL EDIT
+// =====================================
+
+function cancelEditForm() {
+  $("editResourceForm").style.display = "none";
+
+  $("editMessage").textContent = "";
+}
+
+// =====================================
+// SAVE RESOURCE CHANGES
+// =====================================
+
+async function saveResourceChanges(event) {
+  event.preventDefault();
+
+  if (!currentResource) return;
+
+  const submitButton = $("editResourceForm")
+    .querySelector('[type="submit"]');
+
+  const title = $("editTitle").value.trim();
+  const author = $("editAuthor").value.trim();
+  const category = $("editCategory").value;
+  const description = $("editDescription").value.trim();
+
+  if (!title) {
+    $("editMessage").textContent =
+      "يرجى إدخال اسم القطعة.";
+
+    $("editMessage").style.color = "#dc3545";
+    return;
+  }
+
+  submitButton.disabled = true;
+  submitButton.textContent = "جاري الحفظ...";
+
+  $("editMessage").textContent = "";
+
+  try {
+
+    const { data, error } = await supabaseClient
+      .from(TABLE)
+      .update({
+        title: title,
+        author: author,
+        category: category,
+        description: description
+      })
+      .eq("id", currentResource.id)
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    currentResource = data;
+
+    const index = resources.findIndex(
+      item => String(item.id) === String(data.id)
+    );
+
+    if (index !== -1) {
+      resources[index] = data;
+    }
+
+    displayResourceDetails(data);
+
+    $("viewerTitle").textContent =
+      data.title || "عرض المجسم";
+
+    $("editResourceForm").style.display = "none";
+
+    renderResources();
+
+    alert("تم حفظ معلومات القطعة بنجاح.");
+
+  } catch (error) {
+
+    console.error("Update error:", error);
+
+    $("editMessage").textContent =
+      "فشل الحفظ: " + error.message;
+
+    $("editMessage").style.color = "#dc3545";
+
+  } finally {
+
+    submitButton.disabled = false;
+    submitButton.textContent = "💾 حفظ التعديلات";
+
+  }
+}
+
+// =====================================
+// DOWNLOAD RESOURCE
+// =====================================
 
 async function downloadResource(id) {
   const item = resources.find(
@@ -450,28 +693,44 @@ async function downloadResource(id) {
 
   try {
     const url = getPublicUrl(item.file_path);
+
     const response = await fetch(url);
 
-    if (!response.ok) throw new Error("تعذر تنزيل الملف.");
+    if (!response.ok) {
+      throw new Error("تعذر تنزيل الملف.");
+    }
 
     const blob = await response.blob();
+
     const blobUrl = URL.createObjectURL(blob);
 
     const link = document.createElement("a");
+
     link.href = blobUrl;
-    link.download = item.file_path.split("/").pop() || item.title;
+
+    link.download =
+      item.file_path.split("/").pop() || item.title;
 
     document.body.appendChild(link);
+
     link.click();
+
     link.remove();
 
     setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
 
   } catch (error) {
+
     console.error(error);
+
     alert("فشل تنزيل الملف: " + error.message);
+
   }
 }
+
+// =====================================
+// DELETE RESOURCE
+// =====================================
 
 async function deleteResource(id) {
   const item = resources.find(
@@ -480,35 +739,63 @@ async function deleteResource(id) {
 
   if (!item) return;
 
-  if (!confirm(`هل تريد حذف "${item.title}" نهائياً؟`)) return;
+  if (!confirm(`هل تريد حذف "${item.title}" نهائياً؟`)) {
+    return;
+  }
 
   try {
+
     const { error: storageError } = await supabaseClient
-      .storage.from(BUCKET).remove([item.file_path]);
+      .storage.from(BUCKET)
+      .remove([item.file_path]);
 
     if (storageError) throw storageError;
 
     const { error: databaseError } = await supabaseClient
-      .from(TABLE).delete().eq("id", item.id);
+      .from(TABLE)
+      .delete()
+      .eq("id", item.id);
 
     if (databaseError) throw databaseError;
 
     alert("تم حذف الملف بنجاح.");
+
+    if (
+      currentResource &&
+      String(currentResource.id) === String(item.id)
+    ) {
+      closeViewer();
+    }
+
     await loadResources();
 
   } catch (error) {
+
     console.error(error);
+
     alert("تعذر حذف الملف: " + error.message);
+
   }
 }
 
+// =====================================
+// SHOW MESSAGE
+// =====================================
+
 function showMessage(text, isError) {
   const message = $("formMessage");
+
   if (!message) return alert(text);
 
   message.textContent = text;
-  message.style.color = isError ? "#dc3545" : "#198754";
+
+  message.style.color =
+    isError ? "#dc3545" : "#198754";
 }
+
+// =====================================
+// HTML ESCAPE
+// =====================================
 
 function escapeHTML(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -520,6 +807,12 @@ function escapeHTML(value) {
   })[char]);
 }
 
+// =====================================
+// GLOBAL FUNCTIONS
+// =====================================
+
 window.openResource = openResource;
 window.downloadResource = downloadResource;
 window.deleteResource = deleteResource;
+window.displayResourceDetails = displayResourceDetails;
+
